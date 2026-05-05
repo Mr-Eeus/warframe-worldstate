@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Warframe World State</title>
+  <style>
+    :root {
+      --bg: #07080e;
+      --card-bg: #0c0e1a;
+      --card-border: #1a1d35;
+      --accent: #42a5f5;
+      --gold: #c8942c;
+      --gold-dim: rgba(200,148,44,0.15);
+      --text: #cdd1e8;
+      --text-dim: #586080;
+      --green: #4caf87;
+      --red: #e05050;
+      --purple: #9c60c0;
+      --orange: #e08a3a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────── */
+    .header {
+      background: linear-gradient(180deg, #090b16 0%, #07080e 100%);
+      border-bottom: 1px solid var(--card-border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .logo svg { display: block; }
+    .logo-text {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+    }
+    .logo-sub {
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 1px;
+    }
+    .header-right { display: flex; align-items: center; gap: 14px; }
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 11px;
+    }
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+    .dot.loading { background: var(--gold); box-shadow: 0 0 6px var(--gold); animation: blink 1s infinite; }
+    .dot.error   { background: var(--red);  box-shadow: 0 0 6px var(--red); }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+    #last-updated { color: var(--text-dim); font-size: 11px; }
+    .btn-refresh {
+      background: transparent;
+      border: 1px solid var(--card-border);
+      color: var(--accent);
+      padding: 5px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 11px;
+      transition: all .2s;
+    }
+    .btn-refresh:hover { background: rgba(66,165,245,.1); border-color: var(--accent); }
+
+    /* ── Layout ─────────────────────────────── */
+    .main { padding: 16px 20px; max-width: 1600px; margin: 0 auto; }
+    .grid { display: grid; gap: 14px; }
+    .g2 { grid-template-columns: 1fr 1fr; }
+    .g3 { grid-template-columns: 1fr 1fr 1fr; }
+    .g32 { grid-template-columns: 2fr 1fr; }
+    @media(max-width:1100px) { .g3, .g2, .g32 { grid-template-columns: 1fr; } }
+
+    /* ── Cards ──────────────────────────────── */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .card-hd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: var(--gold);
+    }
+    .count-tag {
+      font-size: 10px;
+      color: var(--text-dim);
+      background: var(--card-border);
+      border-radius: 10px;
+      padding: 1px 8px;
+    }
+
+    /* ── Timers ─────────────────────────────── */
+    .timer {
+      font-size: 11px;
+      font-family: monospace;
+      color: var(--green);
+      white-space: nowrap;
+    }
+    .timer.urgent { color: var(--red); }
+
+    /* ── Badges ─────────────────────────────── */
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      white-space: nowrap;
+    }
+    .b-grineer  { background:#4a1010; color:#ff7070; border:1px solid #7a2020; }
+    .b-corpus   { background:#0f2a4a; color:#60b0ff; border:1px solid #1a4a8a; }
+    .b-infested { background:#0f3a1a; color:#50d070; border:1px solid #1a6a30; }
+    .b-orokin   { background:#3a2a0a; color:#d0a050; border:1px solid #6a4a18; }
+    .b-corrupted{ background:#2a1a3a; color:#b070d0; border:1px solid #5a2a7a; }
+    .b-lith     { background:#2a1e08; color:#c89030; border:1px solid #5a3e10; }
+    .b-meso     { background:#0a1e30; color:#3a90d0; border:1px solid #10406a; }
+    .b-neo      { background:#1a0a30; color:#8050c0; border:1px solid #400a6a; }
+    .b-axi      { background:#1e0808; color:#d03030; border:1px solid #5a1010; }
+    .b-requiem  { background:#081e18; color:#30c0a0; border:1px solid #0a5040; }
+    .b-sp       { background:rgba(220,50,50,.15); color:var(--red); border:1px solid rgba(220,50,50,.4); font-size:9px; padding:1px 5px; }
+
+    /* ── Sortie ─────────────────────────────── */
+    .boss-row { font-size: 12px; color: var(--text-dim); margin-bottom: 10px; }
+    .boss-row span { color: var(--orange); font-weight: 600; }
+    .variant {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .variant:last-child { border-bottom: none; }
+    .v-num {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--card-border); display: flex;
+      align-items: center; justify-content: center;
+      font-size: 11px; color: var(--gold); flex-shrink: 0; margin-top:1px;
+    }
+    .v-node { font-weight: 600; color: var(--accent); font-size: 13px; }
+    .v-type { color: var(--text-dim); font-size: 11px; margin-top: 2px; }
+    .v-mod  { color: var(--orange); font-size: 11px; margin-top: 2px; }
+
+    /* ── Fissures / Storms ──────────────────── */
+    .row-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 10px; border-radius: 5px; margin-bottom: 5px;
+      background: rgba(255,255,255,.02);
+      border: 1px solid var(--card-border);
+    }
+    .row-tier { min-width: 62px; }
+    .row-info { flex: 1; }
+    .row-node { font-weight: 600; font-size: 13px; }
+    .row-sub  { color: var(--text-dim); font-size: 11px; margin-top: 2px; }
+
+    /* ── Invasions ──────────────────────────── */
+    .inv-item {
+      padding: 9px 10px; border-radius: 5px;
+      background: rgba(255,255,255,.02);
+      border: 1px solid var(--card-border); margin-bottom: 7px;
+    }
+    .inv-node { font-weight: 600; color: var(--accent); margin-bottom: 5px; font-size: 13px; }
+    .inv-factions { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+    .inv-vs { font-size: 10px; color: var(--text-dim); }
+    .inv-rewards { font-size: 11px; color: var(--text-dim); margin-bottom: 6px; display: flex; gap: 12px; flex-wrap: wrap; }
+    .pbar { height: 5px; border-radius: 3px; background: var(--card-border); overflow: hidden; }
+    .pbar-fill { height: 100%; border-radius: 3px; }
+    .pf-grineer { background: linear-gradient(90deg,#8a2020,#cc4040); }
+    .pf-corpus  { background: linear-gradient(90deg,#1a4a8a,#3080cc); }
+
+    /* ── Baro ───────────────────────────────── */
+    .baro-hd {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--gold-dim);
+      border: 1px solid rgba(200,148,44,.25);
+      border-radius: 6px; padding: 10px 12px; margin-bottom: 12px;
+    }
+    .baro-icon {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: radial-gradient(circle,#2a1a05,#06050a);
+      border: 2px solid var(--gold);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+    .baro-name { font-size: 15px; font-weight: 700; color: var(--gold); }
+    .baro-loc  { color: var(--text-dim); font-size: 11px; margin-top: 2px; }
+    .baro-time { font-size: 11px; margin-top: 4px; }
+    .baro-item-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 9px; border-radius: 4px; margin-bottom: 4px;
+      background: rgba(255,255,255,.02); border: 1px solid var(--card-border);
+    }
+    .baro-iname { font-size: 12px; }
+    .baro-prices { display: flex; gap: 10px; font-size: 11px; }
+    .pr-ducats  { color: var(--gold); }
+    .pr-credits { color: var(--text-dim); }
+
+    /* ── Syndicates ─────────────────────────── */
+    .synd-tabs { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
+    .synd-tab {
+      padding: 3px 9px; border-radius: 3px;
+      border: 1px solid var(--card-border); background: transparent;
+      color: var(--text-dim); cursor: pointer; font-size: 10px;
+      transition: all .15s;
+    }
+    .synd-tab:hover { border-color: var(--accent); color: var(--accent); }
+    .synd-tab.active { background: rgba(66,165,245,.12); border-color: var(--accent); color: var(--accent); }
+    .job-row { padding: 6px 0; border-bottom: 1px solid var(--card-border); font-size: 12px; }
+    .job-row:last-child { border-bottom: none; }
+    .job-name { color: var(--text); }
+    .job-meta { color: var(--text-dim); font-size: 11px; margin-top: 1px; }
+
+    /* ── Events ─────────────────────────────── */
+    .event-row {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--card-border);
+      font-size: 12px;
+    }
+    .event-row:last-child { border-bottom: none; }
+    .event-link { color: var(--accent); text-decoration: none; }
+    .event-link:hover { text-decoration: underline; }
+
+    /* ── Scrollable containers ──────────────── */
+    .scrollable { max-height: 380px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--card-border) transparent; }
+
+    /* ── States ─────────────────────────────── */
+    .empty { text-align: center; color: var(--text-dim); padding: 20px; font-size: 12px; }
+    .error-card { max-width: 560px; margin: 60px auto; }
+    .error-title { color: var(--red); margin-bottom: 10px; font-size: 14px; }
+    .error-body { color: var(--text-dim); font-size: 12px; line-height: 1.7; margin-bottom: 12px; }
+    .code-block {
+      background: var(--card-border); padding: 10px 14px;
+      border-radius: 5px; font-size: 12px; color: var(--accent);
+      font-family: monospace; line-height: 1.8;
+    }
+    .section-gap { margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-left">
+    <div class="logo">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M15 3L28 24H2L15 3Z" stroke="#c8942c" stroke-width="1.5" fill="none"/>
+        <path d="M15 9L24 22H6L15 9Z" fill="rgba(200,148,44,0.15)" stroke="rgba(200,148,44,0.5)" stroke-width="0.8"/>
+        <circle cx="15" cy="16" r="2" fill="#c8942c" opacity="0.7"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">Warframe</div>
+      <div class="logo-sub">World State</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span id="last-updated"></span>
+    <div class="status-pill">
+      <div id="status-dot" class="dot loading"></div>
+      <span id="status-text">Connecting...</span>
+    </div>
+    <button class="btn-refresh" onclick="fetchData()">↻ Refresh</button>
+  </div>
+</header>
+
+<main class="main">
+  <div id="app"><div class="empty" style="padding:60px">Loading world state…</div></div>
+</main>
+
+<script>
+// ══════════════════════════════════════════
+// LOOKUP TABLES
+// ══════════════════════════════════════════
+
+const MISSION_TYPES = {
+  MT_MOBILE_DEFENSE:'Mobile Defense', MT_ASSASSINATION:'Assassination',
+  MT_SURVIVAL:'Survival', MT_SABOTAGE:'Sabotage',
+  MT_EXTERMINATION:'Extermination', MT_RESCUE:'Rescue',
+  MT_HIVE:'Hive', MT_SPY:'Spy', MT_INTERCEPTION:'Interception',
+  MT_DEFENSE:'Defense', MT_HIJACK:'Hijack', MT_ARENA:'Arena',
+  MT_ASSAULT:'Assault', MT_CAPTURE:'Capture', MT_EXCAVATION:'Excavation',
+  MT_JUNCTION:'Junction', MT_RETRIEVAL:'Retrieval', MT_PURSUIT:'Pursuit',
+  MT_SECTOR:'Defection', MT_TERRITORY:'Disruption', MT_ARTIFACT:'Disruption',
+  MT_VOID_FLOOD:'Void Flood', MT_VOID_CASCADE:'Void Cascade',
+  MT_VOID_ARMAGEDDON:'Void Armageddon', MT_RAILJACK:'Railjack',
+  MT_ALCHEMY:'Alchemy',
+};
+
+const MODIFIERS = {
+  SORTIE_MODIFIER_LOW_ENERGY:'Low Energy',
+  SORTIE_MODIFIER_EXIMUS_STRONGHOLD:'Eximus Stronghold',
+  SORTIE_MODIFIER_SHIELDS_ONLY:'Shields Only',
+  SORTIE_MODIFIER_ARMOR_ONLY:'Armor Only',
+  SORTIE_MODIFIER_SNIPER_ONLY:'Sniper Only',
+  SORTIE_MODIFIER_SHOTGUN_ONLY:'Shotgun Only',
+  SORTIE_MODIFIER_BOW_ONLY:'Bow Only',
+  SORTIE_MODIFIER_PISTOL_ONLY:'Pistol Only',
+  SORTIE_MODIFIER_RIFLE_ONLY:'Rifle Only',
+  SORTIE_MODIFIER_IMPACT:'Impact Damage',
+  SORTIE_MODIFIER_SLASH:'Slash Damage',
+  SORTIE_MODIFIER_PUNCTURE:'Puncture Damage',
+  SORTIE_MODIFIER_RADIATION_HAZARD:'Radiation Hazard',
+  SORTIE_MODIFIER_COLD_HAZARD:'Cold Hazard',
+  SORTIE_MODIFIER_CORROSIVE_HAZARD:'Corrosive Hazard',
+  SORTIE_MODIFIER_FIRE_HAZARD:'Fire Hazard',
+  SORTIE_MODIFIER_ELECTRICITY_HAZARD:'Electricity Hazard',
+  SORTIE_MODIFIER_TOXIN_HAZARD:'Toxin Hazard',
+  SORTIE_MODIFIER_MAGNETIC_ANOMALY:'Magnetic Anomaly',
+  SORTIE_MODIFIER_AUGMENTED_ENEMY:'Augmented Enemy',
+};
+
+const BOSSES = {
+  SORTIE_BOSS_PHORID:'Phorid', SORTIE_BOSS_KELA:'Kela De Thaym',
+  SORTIE_BOSS_VAYS_HEK:'Vay Hek', SORTIE_BOSS_CORRUPTED_VOR:'Corrupted Vor',
+  SORTIE_BOSS_ALAD_V:'Mutalist Alad V', SORTIE_BOSS_LEPHANTIS:'Lephantis',
+  SORTIE_BOSS_NEF_ANYO:'Nef Anyo', SORTIE_BOSS_AMBULAS:'Ambulas',
+  SORTIE_BOSS_RAPTOR:'Raptor', SORTIE_BOSS_RAPTORS:'Raptors',
+  SORTIE_BOSS_HYENA_PACK:'Hyena Pack', SORTIE_BOSS_TYL_REGOR:'Tyl Regor',
+  SORTIE_BOSS_JACKAL:'Jackal', SORTIE_BOSS_LT_LEC_KRIL:'Lt. Lech Kril',
+  SORTIE_BOSS_LIEUTENANT_LEC:'Lt. Lech Kril', SORTIE_BOSS_SARGAS_RUK:'Sargas Ruk',
+  SORTIE_BOSS_GENERAL_SARGAS_RUK:'Sargas Ruk', SORTIE_BOSS_SHADOW_STALKER:'Shadow Stalker',
+  SORTIE_BOSS_BOREAL:'Boreal', SORTIE_BOSS_NIRA:'Nira',
+  SORTIE_BOSS_AMAR:'Amar', SORTIE_BOSS_PAZUUL:'Pazuul',
+  SORTIE_BOSS_TUSK_THUMPER:'Tusk Thumper', SORTIE_BOSS_EXPLOITER:'Exploiter Orb',
+};
+
+const FACTIONS = {
+  FC_GRINEER:'Grineer', FC_CORPUS:'Corpus', FC_INFESTED:'Infested',
+  FC_CORRUPTED:'Corrupted', FC_OROKIN:'Orokin', FC_TENNO:'Tenno',
+};
+
+const VOID_TIERS = {
+  VoidT1:{ name:'Lith',  css:'lith'    },
+  VoidT2:{ name:'Meso',  css:'meso'    },
+  VoidT3:{ name:'Neo',   css:'neo'     },
+  VoidT4:{ name:'Axi',   css:'axi'     },
+  VoidT5:{ name:'Requiem',css:'requiem'},
+};
+
+const SYNDICATES = {
+  SteelMeridian:'Steel Meridian', ArbitrationSyndicate:'Arbiters of Hexis',
+  CephalonSuda:'Cephalon Suda', SequenceSyndicate:'Perrin Sequence',
+  RedVeil:'Red Veil', NewLokaSyndicate:'New Loka', NightWave:'Nightwave',
+  Ostrons:'Ostron', SolarisSyndicate:'Solaris United', EntratiSyndicate:'Entrati',
+  NecraloidSyndicate:'Necraloid', Holdfasts:'Holdfasts', ZarimanSyndicate:'Holdfast',
+  Cavia:'Cavia', CorvusSyndicate:'Cavia', LoidSyndicate:'Loid',
+  WormholeHunters:"Kahl's Garrison",
+};
+
+// Common node name overrides
+const NODES = {
+  MercuryHUB:"Larunda Relay (Mercury)", VenusHUB:"Vesper Relay (Venus)",
+  EarthHUB:"Strata Relay (Earth)", MarsTreasury:"Orcus Relay (Mars)",
+  CeresHUB:"Kronia Relay (Saturn)", JupiterHUB:"Leonov Relay (Jupiter)",
+  EventNode2:"Event Node",
+};
+
+// ══════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════
+
+function ts(obj) {
+  if (!obj) return null;
+  if (obj.$date) {
+    const d = obj.$date;
+    return d.$numberLong ? parseInt(d.$numberLong) : new Date(d).getTime();
+  }
+  return null;
+}
+
+function countdown(ms) {
+  if (ms <= 0) return 'Expired';
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (d > 0)  return `${d}d ${h%24}h ${m%60}m`;
+  if (h > 0)  return `${h}h ${m%60}m ${s%60}s`;
+  return `${m}m ${s%60}s`;
+}
+
+function mType(k)   { return MISSION_TYPES[k]  || (k||'').replace(/^MT_/,'').replace(/_/g,' ')   || '?'; }
+function modName(k) { return MODIFIERS[k]       || (k||'').replace(/^SORTIE_MODIFIER_/,'').replace(/_/g,' ') || '?'; }
+function bossName(k){ return BOSSES[k]          || (k||'').replace(/^SORTIE_BOSS_/,'').replace(/_/g,' ')     || '?'; }
+function facName(k) { return FACTIONS[k]        || (k||'').replace(/^FC_/,'')  || '?'; }
+function nodeName(k){ return NODES[k] || (k ? k.replace(/([A-Z])/g,' $1').replace(/^[ ]/,'') : '?'); }
+function syndName(k){ return SYNDICATES[k] || k || '?'; }
+
+function itemName(path) {
+  if (!path) return 'Unknown';
+  const p = path.split('/'), last = p[p.length-1];
+  return last.replace(/([A-Z0-9])/g,' $1').replace(/^[ ]/,'').replace(/[ ]+/g,' ').trim();
+}
+
+function tierBadge(t) {
+  const v = VOID_TIERS[t];
+  return v ? `<span class="badge b-${v.css}">${v.name}</span>` : `<span class="badge">${t||'?'}</span>`;
+}
+
+function facBadge(f) {
+  const name = facName(f);
+  const cls = f?.includes('GRINEER')?'grineer': f?.includes('CORPUS')?'corpus':
+              f?.includes('INFESTED')?'infested': f?.includes('CORRUPT')?'corrupted': 'orokin';
+  return `<span class="badge b-${cls}">${name}</span>`;
+}
+
+// ══════════════════════════════════════════
+// COUNTDOWN TIMERS (live update)
+// ══════════════════════════════════════════
+
+const _timers = {};
+function mkTimer(id, expiry) {
+  if (_timers[id]) clearInterval(_timers[id]);
+  const update = () => {
+    const el = document.getElementById(id);
+    if (!el) { clearInterval(_timers[id]); return; }
+    const rem = expiry - Date.now();
+    el.textContent = countdown(rem);
+    el.className = 'timer' + (rem < 3_600_000 ? ' urgent' : '');
+  };
+  update();
+  _timers[id] = setInterval(update, 1000);
+}
+
+// ══════════════════════════════════════════
+// SECTION RENDERERS
+// ══════════════════════════════════════════
+
+function renderSortie(sorties) {
+  const s = sorties?.[0];
+  if (!s) return `<div class="card-hd"><span class="card-title">⚔ Daily Sortie</span></div><div class="empty">No active sortie</div>`;
+  const exp = ts(s.Expiry);
+  setTimeout(() => mkTimer('t-sortie', exp), 10);
+  return `
+    <div class="card-hd">
+      <span class="card-title">⚔ Daily Sortie</span>
+      <span id="t-sortie" class="timer"></span>
+    </div>
+    <div class="boss-row">Boss: <span>${bossName(s.Boss)}</span></div>
+    ${(s.Variants||[]).map((v,i)=>`
+      <div class="variant">
+        <div class="v-num">${i+1}</div>
+        <div>
+          <div class="v-node">${nodeName(v.node)}</div>
+          <div class="v-type">${mType(v.missionType)}</div>
+          <div class="v-mod">${modName(v.modifierType)}</div>
+        </div>
+      </div>`).join('')}`;
+}
+
+function renderArchon(liteSorties) {
+  const s = liteSorties?.[0];
+  if (!s) return `<div class="card-hd"><span class="card-title">◈ Archon Sortie</span></div><div class="empty">No active Archon sortie</div>`;
+  const exp = ts(s.Expiry);
+  setTimeout(() => mkTimer('t-archon', exp), 10);
+  return `
+    <div class="card-hd">
+      <span class="card-title">◈ Archon Sortie</span>
+      <span id="t-archon" class="timer"></span>
+    </div>
+    <div class="boss-row">Archon: <span style="color:var(--purple)">${bossName(s.Boss)}</span></div>
+    ${(s.Missions||[]).map((m,i)=>`
+      <div class="variant">
+        <div class="v-num">${i+1}</div>
+        <div>
+          <div class="v-node">${nodeName(m.node)}</div>
+          <div class="v-type">${mType(m.missionType)}</div>
+        </div>
+      </div>`).join('')}`;
+}
+
+function renderFissures(active) {
+  const list = [...(active||[])].sort((a,b)=>{
+    const o = {VoidT1:0,VoidT2:1,VoidT3:2,VoidT4:3,VoidT5:4};
+    return (o[a.Modifier]||0) - (o[b.Modifier]||0);
+  });
+  const body = list.length ? `
+    <div class="scrollable">
+    ${list.map((m,i)=>{
+      const exp = ts(m.Expiry), id=`t-fis-${i}`;
+      setTimeout(()=>mkTimer(id, exp), 10);
+      return `<div class="row-item">
+        <div class="row-tier">${tierBadge(m.Modifier)}</div>
+        <div class="row-info">
+          <div class="row-node">${nodeName(m.Node)} ${m.Hard?'<span class="badge b-sp">SP</span>':''}</div>
+          <div class="row-sub">${mType(m.MissionType)}</div>
+        </div>
+        <span id="${id}" class="timer"></span>
+      </div>`;
+    }).join('')}
+    </div>` : `<div class="empty">No active fissures</div>`;
+  return `<div class="card-hd"><span class="card-title">⬡ Void Fissures</span><span class="count-tag">${list.length}</span></div>${body}`;
+}
+
+function renderStorms(storms) {
+  const body = storms?.length ? storms.map((s,i)=>{
+    const exp = ts(s.Expiry), id=`t-stm-${i}`;
+    setTimeout(()=>mkTimer(id,exp),10);
+    return `<div class="row-item">
+      <div class="row-tier">${tierBadge(s.ActiveMissionTier)}</div>
+      <div class="row-info"><div class="row-node">${nodeName(s.Node)}</div></div>
+      <span id="${id}" class="timer"></span>
+    </div>`;
+  }).join('') : `<div class="empty">No active void storms</div>`;
+  return `<div class="card-hd"><span class="card-title">⚑ Void Storms</span><span class="count-tag">${storms?.length||0}</span></div>${body}`;
+}
+
+function renderInvasions(invasions) {
+  const active = (invasions||[]).filter(x=>!x.Completed);
+  if (!active.length) return `<div class="card-hd"><span class="card-title">⚡ Invasions</span></div><div class="empty">No active invasions</div>`;
+  return `
+    <div class="card-hd"><span class="card-title">⚡ Invasions</span><span class="count-tag">${active.length}</span></div>
+    <div class="scrollable">
+    ${active.map(inv=>{
+      const pct = Math.min(100,Math.max(0,((inv.Goal+inv.Count)/(2*inv.Goal))*100));
+      const aR = inv.AttackerReward?.countedItems?.[0];
+      const dR = inv.DefenderReward?.countedItems?.[0];
+      const cls = inv.Faction?.includes('GRINEER')?'pf-grineer':'pf-corpus';
+      return `<div class="inv-item">
+        <div class="inv-node">${nodeName(inv.Node)}</div>
+        <div class="inv-factions">${facBadge(inv.Faction)}<span class="inv-vs">vs</span>${facBadge(inv.DefenderFaction)}</div>
+        ${(aR||dR)?`<div class="inv-rewards">
+          ${aR?`<span>⚔ ${itemName(aR.ItemType)} ×${aR.ItemCount}</span>`:''}
+          ${dR?`<span>🛡 ${itemName(dR.ItemType)} ×${dR.ItemCount}</span>`:''}
+        </div>`:''}
+        <div class="pbar"><div class="pbar-fill ${cls}" style="width:${pct}%"></div></div>
+      </div>`;
+    }).join('')}
+    </div>`;
+}
+
+function renderBaro(voidTraders) {
+  const b = voidTraders?.[0];
+  if (!b) return `<div class="card-hd"><span class="card-title">◉ Void Trader</span></div><div class="empty">No data</div>`;
+  const act = ts(b.Activation), exp = ts(b.Expiry), now = Date.now();
+  const present = now >= act && now < exp;
+  setTimeout(() => mkTimer('t-baro', present ? exp : act), 10);
+  const manifest = b.Manifest || [];
+  return `
+    <div class="card-hd"><span class="card-title">◉ Baro Ki'Teer</span></div>
+    <div class="baro-hd">
+      <div class="baro-icon">◉</div>
+      <div>
+        <div class="baro-name">${b.Character || "Baro Ki'Teer"}</div>
+        <div class="baro-loc">${nodeName(b.Node)}</div>
+        <div class="baro-time">
+          ${present
+            ? `<span style="color:var(--green)">Present · Leaves in</span> <span id="t-baro" class="timer"></span>`
+            : `<span style="color:var(--text-dim)">Away · Arrives in</span> <span id="t-baro" class="timer"></span>`}
+        </div>
+      </div>
+    </div>
+    ${present && manifest.length ? `
+      <div style="font-size:10px;color:var(--text-dim);margin-bottom:7px">${manifest.length} items available</div>
+      <div class="scrollable">
+        ${manifest.map(it=>`
+          <div class="baro-item-row">
+            <span class="baro-iname">${itemName(it.ItemType)}</span>
+            <div class="baro-prices">
+              <span class="pr-ducats">⬟ ${it.PrimePrice}</span>
+              <span class="pr-credits">₢ ${(it.RegularPrice||0).toLocaleString()}</span>
+            </div>
+          </div>`).join('')}
+      </div>` : !present ? `<div class="empty" style="padding:10px">Not currently in the Origin System</div>` : ''}`;
+}
+
+function renderSyndicates(missions) {
+  const relevant = (missions||[]).filter(s=>s.Jobs?.length);
+  if (!relevant.length) return `<div class="card-hd"><span class="card-title">⊕ Syndicate Bounties</span></div><div class="empty">No bounties available</div>`;
+
+  window._syndCount = relevant.length;
+  const tabs = relevant.map((s,i)=>
+    `<button class="synd-tab${i===0?' active':''}" onclick="switchTab(${i})">${syndName(s.Tag)}</button>`
+  ).join('');
+
+  const panels = relevant.map((s,i)=>{
+    const exp = ts(s.Expiry), id=`t-synd-${i}`;
+    setTimeout(()=>mkTimer(id,exp),10);
+    return `<div id="synd-${i}" style="display:${i===0?'block':'none'}">
+      <div style="font-size:10px;color:var(--text-dim);margin-bottom:8px">Expires in <span id="${id}" class="timer"></span></div>
+      ${(s.Jobs||[]).map(j=>`
+        <div class="job-row">
+          <div class="job-name">${itemName(j.jobType)}</div>
+          <div class="job-meta">Lv ${j.minEnemyLevel}–${j.maxEnemyLevel} · ${(j.xpAmounts||[]).reduce((a,b)=>a+b,0)} XP</div>
+        </div>`).join('')}
+    </div>`;
+  }).join('');
+
+  return `<div class="card-hd"><span class="card-title">⊕ Syndicate Bounties</span></div>
+    <div class="synd-tabs">${tabs}</div>${panels}`;
+}
+
+window.switchTab = idx => {
+  document.querySelectorAll('.synd-tab').forEach((t,i)=>t.classList.toggle('active',i===idx));
+  for(let i=0;i<20;i++){
+    const p=document.getElementById(`synd-${i}`);
+    if(p) p.style.display = i===idx?'block':'none';
+  }
+};
+
+function renderEvents(events, goals) {
+  const items = [...(events||[]), ...(goals||[])].slice(0,12);
+  if (!items.length) return `<div class="card-hd"><span class="card-title">★ Events & News</span></div><div class="empty">No active events</div>`;
+  return `<div class="card-hd"><span class="card-title">★ Events & News</span></div>
+    ${items.map(e=>{
+      const msg = e.Messages?.find(m=>m.LanguageCode==='en')?.Message || e.Desc || '';
+      const link = e.Prop || '';
+      const clean = msg.startsWith('/Lotus/')||msg.startsWith('/lotus/') ? msg.split('/').pop().replace(/([A-Z])/g,' $1').trim() : msg;
+      return `<div class="event-row">${link
+        ? `<a class="event-link" href="${link}" target="_blank" rel="noopener">${clean||link}</a>`
+        : `<span>${clean||'(no message)'}</span>`}</div>`;
+    }).join('')}`;
+}
+
+// ══════════════════════════════════════════
+// MAIN RENDER
+// ══════════════════════════════════════════
+
+function render(data) {
+  Object.values(_timers).forEach(clearInterval);
+  Object.keys(_timers).forEach(k=>delete _timers[k]);
+
+  document.getElementById('app').innerHTML = `
+    <div class="section-gap grid g2">
+      <div class="card">${renderSortie(data.Sorties)}</div>
+      <div class="card">${renderArchon(data.LiteSorties)}</div>
+    </div>
+
+    <div class="section-gap grid g32">
+      <div class="card">${renderFissures(data.ActiveMissions)}</div>
+      <div class="card">${renderStorms(data.VoidStorms)}</div>
+    </div>
+
+    <div class="section-gap grid g2">
+      <div class="card">${renderBaro(data.VoidTraders)}</div>
+      <div class="card">${renderInvasions(data.Invasions)}</div>
+    </div>
+
+    <div class="section-gap grid g2">
+      <div class="card">${renderSyndicates(data.SyndicateMissions)}</div>
+      <div class="card">${renderEvents(data.Events, data.Goals)}</div>
+    </div>`;
+}
+
+// ══════════════════════════════════════════
+// FETCH
+// ══════════════════════════════════════════
+
+const API_URL = 'https://api.warframe.com/cdn/worldState.php';
+// Community mirror with CORS headers as fallback
+const FALLBACK  = 'https://api.warframestat.us/pc/';
+
+let _source = 'official';
+
+async function fetchData() {
+  const dot  = document.getElementById('status-dot');
+  const stxt = document.getElementById('status-text');
+  dot.className = 'dot loading';
+  stxt.textContent = 'Fetching…';
+
+  let data = null;
+  let err  = null;
+
+  // 1. Try official CDN
+  try {
+    const r = await fetch(API_URL);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    data = await r.json();
+    _source = 'official';
+  } catch(e) {
+    err = e;
+  }
+
+  // 2. Fallback — warframestat.us (CORS-enabled community mirror)
+  if (!data) {
+    try {
+      const r = await fetch(FALLBACK);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      // warframestat.us /pc returns a different parsed shape;
+      // map it back to raw-style keys for compatibility
+      const parsed = await r.json();
+      data = adaptFallback(parsed);
+      _source = 'community';
+    } catch(e2) {
+      // Both failed
+      dot.className = 'dot error';
+      stxt.textContent = 'Error';
+      document.getElementById('app').innerHTML = `
+        <div class="card error-card">
+          <div class="card-hd"><span class="card-title">Connection Error</span></div>
+          <p class="error-title">${err?.message || e2?.message || 'Unable to fetch data'}</p>
+          <p class="error-body">
+            Both the official API and community mirror failed.<br>
+            If you see a CORS error, open this file via a local server instead:
+          </p>
+          <div class="code-block">
+            # Python (built-in):<br>
+            python3 -m http.server 8000<br><br>
+            # Then visit:<br>
+            http://localhost:8000/warframe-dashboard.html
+          </div>
+          <button class="btn-refresh" style="margin-top:16px" onclick="fetchData()">↻ Retry</button>
+        </div>`;
+      return;
+    }
+  }
+
+  render(data);
+  dot.className = 'dot';
+  stxt.textContent = _source === 'official' ? 'Live' : 'Live (community)';
+  document.getElementById('last-updated').textContent =
+    `Updated ${new Date().toLocaleTimeString()}`;
+}
+
+// Adapter: map warframestat.us /pc parsed response → raw WorldState shape
+function adaptFallback(p) {
+  // warframestat.us returns already-human-readable fields in a different schema.
+  // We reconstruct a minimal raw-like object our renderers understand.
+  const toExp  = iso => ({ $date: { $numberLong: String(new Date(iso).getTime()) } });
+
+  const fissures = (p.fissures||[]).map(f=>({
+    Node: f.node, MissionType: f.missionType?.toUpperCase().replace(/ /g,'_').replace(/^/,'MT_'),
+    Modifier: { Lith:'VoidT1', Meso:'VoidT2', Neo:'VoidT3', Axi:'VoidT4', Requiem:'VoidT5' }[f.tier] || 'VoidT1',
+    Hard: f.isHard,
+    Expiry: toExp(f.expiry),
+  }));
+
+  const sortie = p.sortie ? [{
+    Boss: Object.entries(BOSSES).find(([,v])=>v===p.sortie.boss)?.[0] || p.sortie.boss,
+    Expiry: toExp(p.sortie.expiry),
+    Variants: (p.sortie.variants||[]).map(v=>({
+      node: v.nodeKey||v.node,
+      missionType: Object.entries(MISSION_TYPES).find(([,val])=>val===v.missionType)?.[0]||v.missionType,
+      modifierType: Object.entries(MODIFIERS).find(([,val])=>val===v.modifier)?.[0]||v.modifier,
+    })),
+  }] : [];
+
+  const archon = p.archonHunt ? [{
+    Boss: Object.entries(BOSSES).find(([,v])=>v===p.archonHunt.boss)?.[0] || p.archonHunt.boss,
+    Expiry: toExp(p.archonHunt.expiry),
+    Missions: (p.archonHunt.missions||[]).map(m=>({
+      node: m.nodeKey||m.node,
+      missionType: Object.entries(MISSION_TYPES).find(([,v])=>v===m.type)?.[0]||m.type,
+    })),
+  }] : [];
+
+  const trader = p.voidTrader ? [{
+    Character: p.voidTrader.character,
+    Node: p.voidTrader.location,
+    Activation: toExp(p.voidTrader.activation),
+    Expiry: toExp(p.voidTrader.expiry),
+    Manifest: (p.voidTrader.inventory||[]).map(i=>({
+      ItemType: i.item, PrimePrice: i.ducats, RegularPrice: i.credits,
+    })),
+  }] : [];
+
+  const invasions = (p.invasions||[]).map(inv=>({
+    Node: inv.node, Completed: inv.completed,
+    Faction: Object.entries(FACTIONS).find(([,v])=>v===inv.attacker?.faction)?.[0]||'FC_GRINEER',
+    DefenderFaction: Object.entries(FACTIONS).find(([,v])=>v===inv.defender?.faction)?.[0]||'FC_CORPUS',
+    Count: inv.count||0, Goal: Math.abs(inv.goal)||1,
+    AttackerReward: inv.attacker?.reward ? { countedItems: [{ ItemType: inv.attacker.reward.itemString, ItemCount: 1 }] } : undefined,
+    DefenderReward: inv.defender?.reward ? { countedItems: [{ ItemType: inv.defender.reward.itemString, ItemCount: 1 }] } : undefined,
+  }));
+
+  const voidStorms = (p.voidStorms||[]).map(s=>({
+    Node: s.node, ActiveMissionTier: { Lith:'VoidT1',Meso:'VoidT2',Neo:'VoidT3',Axi:'VoidT4',Requiem:'VoidT5' }[s.active]||'VoidT1',
+    Expiry: toExp(s.expiry),
+  }));
+
+  const syndicateMissions = (p.syndicateMissions||[]).filter(s=>s.jobs?.length).map(s=>({
+    Tag: Object.entries(SYNDICATES).find(([,v])=>v===s.syndicate)?.[0] || s.syndicate,
+    Expiry: toExp(s.expiry),
+    Jobs: (s.jobs||[]).map(j=>({ jobType: j.type, minEnemyLevel: j.enemyLevels?.[0]||0, maxEnemyLevel: j.enemyLevels?.[1]||0, xpAmounts: j.standingStages||[] })),
+  }));
+
+  return {
+    Sorties: sortie, LiteSorties: archon, ActiveMissions: fissures,
+    VoidStorms: voidStorms, VoidTraders: trader, Invasions: invasions,
+    SyndicateMissions: syndicateMissions, Events: p.news||[], Goals: [],
+  };
+}
+
+// ══════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════
+
+// Refresh every 60 seconds
+setInterval(fetchData, 60_000);
+fetchData();
+</script>
+</body>
+</html>
